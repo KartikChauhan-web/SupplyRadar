@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>StockRoute</title>
+<title>SupplyRadar</title>
 <style>
 :root{--line:#d8dee6;--muted:#5b6674;--blue:#1d4ed8;--red:#b91c1c;--green:#15803d}
 *{box-sizing:border-box}
@@ -44,7 +44,7 @@ input[type=number]{font:inherit;width:100px;padding:4px 6px;border:1px solid var
 <body>
 <main>
 <header>
-  <h1>StockRoute</h1>
+  <h1>SupplyRadar</h1>
   <div class="muted">Warehouse stock allocation for automobile components</div>
   <div class="tools">
     <div>
@@ -105,8 +105,8 @@ const PRIORITY={1:"OEM",2:"Tier 1",3:"Tier 2"};
 const priorityName=p=>PRIORITY[p]||"Priority "+p;
 const esc=v=>String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 let state={data:null,reservations:[],speed:50},result=null,seq=0;
-try{state=JSON.parse(localStorage.getItem("stockroute.v2"))||state}catch(e){}
-const save=()=>{try{localStorage.setItem("stockroute.v2",JSON.stringify(state))}catch(e){$("msg").textContent="This browser could not save your data."}};
+try{state=JSON.parse(localStorage.getItem("supplyradar.v2")||localStorage.getItem("stockroute.v2"))||state}catch(e){}
+const save=()=>{try{localStorage.setItem("supplyradar.v2",JSON.stringify(state));localStorage.removeItem("stockroute.v2")}catch(e){$("msg").textContent="This browser could not save your data."}};
 if(typeof state.speed!=="number")state.speed=50;
 const speedText=()=>{$("speedText").textContent=(100-state.speed)+"% cost, "+state.speed+"% speed"};
 $("speed").value=state.speed;speedText();

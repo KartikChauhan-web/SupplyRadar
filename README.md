@@ -1,4 +1,4 @@
-# StockRoute
+# SupplyRadar
 
 Recommends which warehouse should supply each order, explains why, and reserves stock on approval.
 

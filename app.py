@@ -1,4 +1,4 @@
-"""StockRoute web app. Vercel picks up the `app` object automatically."""
+"""SupplyRadar web app. Vercel picks up the `app` object automatically."""
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -11,7 +11,7 @@ from logic import allocate
 from routes import CITIES
 from sample import sample_data, sample_workbook, starter_data
 
-app = FastAPI(title="StockRoute")
+app = FastAPI(title="SupplyRadar")
 PAGE = Path(__file__).parent / "static" / "index.html"
 MAX_BYTES = 4_000_000  # Vercel caps request bodies at about 4.5 MB
 
@@ -61,7 +61,7 @@ def template():
     return Response(
         sample_workbook(india_today()),
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": "attachment; filename=stockroute_template.xlsx"})
+        headers={"Content-Disposition": "attachment; filename=supplyradar_template.xlsx"})
 
 
 @app.post("/api/upload")
