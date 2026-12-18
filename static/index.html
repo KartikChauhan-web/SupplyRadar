@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>StockRoute</title>
+<style>
+:root{--line:#d8dee6;--muted:#5b6674;--blue:#1d4ed8;--red:#b91c1c;--green:#15803d}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.45 system-ui,sans-serif;color:#17202a;background:#f4f6f9}
+main{max-width:1100px;margin:auto;padding:16px}
+h1{margin:0;font-size:24px}h2{font-size:17px;margin:0 0 10px}
+section,header{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:14px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px}
+button,.btn{font:inherit;border:1px solid var(--blue);background:var(--blue);color:#fff;border-radius:6px;padding:6px 12px;cursor:pointer;text-decoration:none}
+.alt{background:#fff;color:var(--blue)}
+header{padding:18px 14px 12px}
+header h1{font-size:28px;line-height:1.2;letter-spacing:-.02em}
+.tools{display:flex;flex-wrap:wrap;gap:18px 32px;align-items:flex-start;margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
+.tools>div{text-align:center}
+.tools .head{display:block;margin-bottom:6px;font-size:13px;font-weight:600;color:var(--muted)}
+.tools .row{display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
+.tools button,.tools .btn,#today{display:inline-flex;align-items:center;height:38px;padding:0 14px;border-radius:8px}
+.tools .alt:hover{background:#eff4ff}
+.tools button:focus-visible,.tools .btn:focus-visible,#today:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+#today{font:inherit;color:inherit;background:#fff;border:1px solid var(--line)}
+.tools .date{margin-left:auto}
+#fileName{max-width:240px;margin-top:6px;font-size:13px;overflow-wrap:anywhere}
+@media(max-width:760px){.tools .date{margin-left:0}}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-weight:600}
+.ready{color:var(--blue)}.short,.low{color:var(--red);font-weight:600}.reserved,.ok{color:var(--green)}
+.why{color:var(--muted);font-size:13px;margin:4px 0 0;padding-left:16px}
+#msg{color:var(--red);margin-top:8px}
+svg{width:100%;max-height:520px;display:block;margin:auto}
+.muted{color:var(--muted)}
+input[type=text],select{font:inherit;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:#fff}
+button:disabled{opacity:.45;cursor:default}
+input[type=number]{font:inherit;width:100px;padding:4px 6px;border:1px solid var(--line);border-radius:6px}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>StockRoute</h1>
+  <div class="muted">Warehouse stock allocation for automobile components</div>
+  <div class="tools">
+    <div>
+      <span class="head" id="fileLabel">Upload Files</span>
+      <button type="button" class="alt" id="choose" aria-labelledby="fileLabel choose" aria-describedby="fileName">Choose Files</button>
+      <input type="file" id="file" accept=".xlsx,.csv" multiple hidden>
+      <div id="fileName" class="muted" role="status">No files chosen</div>
+    </div>
+    <div>
+      <span class="head">No file yet?</span>
+      <div class="row">
+        <a class="btn alt" href="/api/template">Download Excel template</a>
+        <button type="button" class="alt" id="sample">Load sample data</button>
+      </div>
+    </div>
+    <div class="date">
+      <label class="head" for="today">Planning date</label>
+      <input type="date" id="today">
+    </div>
+  </div>
+  <div id="msg" role="alert"></div>
+</header>
+<section><h2>Customers</h2>
+  <div class="muted">OEM orders are served first, then Tier 1, then Tier 2. The city sets the estimated route cost and delivery days.</div>
+  <form class="bar" id="add">
+    <label>Customer ID <input type="text" id="newId" required maxlength="40"></label>
+    <label>City <select id="newCity" required></select></label>
+    <label>Priority <select id="newPriority" required></select></label>
+    <button>Add customer</button>
+  </form>
+  <div id="addMsg" class="muted" role="status"></div>
+  <div class="scroll"><table id="customers"></table></div></section>
+<section><h2>Orders</h2>
+  <div class="muted">Routes are chosen automatically from Standard and Express transport. Routes that miss the due date are never used. Costs and delivery days are estimates based on distance.</div>
+  <div class="bar"><label for="speed">Route preference</label> <span>Lower cost</span>
+    <input type="range" id="speed" min="0" max="100" step="5" value="50" aria-describedby="speedText">
+    <span>Faster delivery</span> <span id="speedText" class="muted"></span></div>
+  <form class="bar" id="addOrder">
+    <label>PO number <input type="text" id="orderPo" required maxlength="40"></label>
+    <label>Customer <select id="orderCustomer" required></select></label>
+    <label>Part <select id="orderPart" required></select></label>
+    <label>Quantity <input type="number" id="orderQty" required min="1" max="1000000000" step="1"></label>
+    <label>Due date <input type="date" id="orderDue" required min="2000-01-01" max="9999-12-31"></label>
+    <button>Add order</button>
+  </form>
+  <div id="orderMsg" class="muted" role="status"></div>
+  <div class="scroll"><table id="orders"></table></div></section>
+<section><h2>Stock</h2><div class="scroll"><table id="stock"></table></div></section>
+<section><h2>Network</h2>
+  <div class="muted">Positions by latitude and longitude. Squares are warehouses, dots are customers, lines are suggested or reserved shipments.</div>
+  <div id="map"></div></section>
+<div class="muted">Data and reservations are saved in this browser only.</div>
+</main>
+<script>
+let CITY={},CITY_NAMES=[];
+const $=id=>document.getElementById(id);
+const PRIORITY={1:"OEM",2:"Tier 1",3:"Tier 2"};
+const priorityName=p=>PRIORITY[p]||"Priority "+p;
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let state={data:null,reservations:[],speed:50},result=null,seq=0;
+try{state=JSON.parse(localStorage.getItem("stockroute.v2"))||state}catch(e){}
+const save=()=>{try{localStorage.setItem("stockroute.v2",JSON.stringify(state))}catch(e){$("msg").textContent="This browser could not save your data."}};
+if(typeof state.speed!=="number")state.speed=50;
+const speedText=()=>{$("speedText").textContent=(100-state.speed)+"% cost, "+state.speed+"% speed"};
+$("speed").value=state.speed;speedText();
+const n=new Date();$("today").value=new Date(n-n.getTimezoneOffset()*60000).toISOString().slice(0,10);
+
+async function api(url,options){
+  const r=await fetch(url,options),body=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(typeof body.detail==="string"?body.detail:"Request failed ("+r.status+")");
+  return body;
+}
+async function refresh(){
+  if(!state.data)return;
+  const mine=++seq;result=null;
+  try{
+    const r=await api("/api/allocate",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({data:state.data,reservations:state.reservations,today:$("today").value||null,speed:state.speed/100})});
+    if(mine!==seq)return;
+    result=r;$("msg").textContent=r.warnings.join(" ");render();
+  }catch(e){$("msg").textContent=e.message}
+}
+function replaceData(data){
+  if(state.data&&(state.data.customers.length||state.reservations.length)&&
+    !confirm("Loading new data replaces your customers, orders and stock, and clears all reservations. Continue?"))return false;
+  state={data,reservations:[],speed:state.speed};save();refresh();
+  return true;
+}
+const showFiles=names=>{$("fileName").textContent=names||"No files chosen"};
+$("sample").onclick=async()=>{try{if(replaceData(await api("/api/sample")))showFiles("")}catch(e){$("msg").textContent=e.message}};
+$("choose").onclick=()=>$("file").click();
+$("file").onchange=async e=>{
+  const files=[...e.target.files];if(!files.length)return;
+  const form=new FormData();files.forEach(f=>form.append("files",f));
+  let names="";
+  try{
+    $("msg").textContent="";
+    if(replaceData(await api("/api/upload",{method:"POST",body:form})))names=files.map(f=>f.name).join(", ");
+  }catch(err){$("msg").textContent=err.message}
+  showFiles(names);e.target.value="";
+};
+$("today").onchange=refresh;
+$("speed").oninput=()=>{state.speed=Number($("speed").value);speedText()};
+$("speed").onchange=()=>{save();refresh()};
+const sameOrder=(a,b)=>a.po_number===b.po_number&&a.customer_id===b.customer_id&&a.part===b.part;
+$("orders").onclick=e=>{
+  const b=e.target.closest("button");if(!b||!result)return;
+  const o=result.orders[b.dataset.i],id={po_number:o.po_number,customer_id:o.customer_id,part:o.part};
+  if(b.dataset.act==="reserve")o.lines.forEach(l=>state.reservations.push({...id,warehouse:l.warehouse,quantity:l.quantity,mode:l.mode}));
+  else{
+    if(o.reserved_qty&&!confirm("Delete "+o.po_number+" and make its "+o.reserved_qty+" reserved units available again? This can't be undone."))return;
+    state.reservations=state.reservations.filter(r=>!sameOrder(r,o));
+    state.data.orders=state.data.orders.filter(r=>!sameOrder(r,o));
+    $("orderMsg").textContent="Removed "+o.po_number+".";
+  }
+  save();refresh();
+};
+$("stock").onchange=e=>{
+  const input=e.target,row=result&&result.stock[input.dataset.stock];
+  if(!row)return;
+  const value=Number(input.value);
+  if(input.value===""||!Number.isInteger(value)||value<0){
+    input.value=row.available;$("msg").textContent="Stock must be a whole number, 0 or more.";return;
+  }
+  state.data.stock.find(s=>s.warehouse===row.warehouse&&s.part===row.part).quantity=value+row.reserved;
+  save();refresh();
+};
+const option=(value,label,current)=>"<option value='"+esc(value)+"'"+(String(value)===String(current)?" selected":"")+">"+esc(label)+"</option>";
+const cityOptions=current=>{
+  const match=CITY_NAMES.find(c=>c.toLowerCase()===String(current).trim().toLowerCase());
+  return (current&&!match?option(current,current+" (not in list)",current):"")+CITY_NAMES.map(c=>option(c,c,match)).join("");
+};
+const priorityOptions=current=>(current!==""&&!PRIORITY[current]?option(current,priorityName(current),current):"")+
+  Object.entries(PRIORITY).map(([v,l])=>option(v,l,current)).join("");
+$("newPriority").innerHTML="<option value=''>Select priority</option>"+priorityOptions("");
+$("add").onsubmit=e=>{
+  e.preventDefault();
+  const id=$("newId").value.trim(),say=t=>$("addMsg").textContent=t;
+  if(!state.data)return say("Load data first.");
+  if(!id)return say("Enter a customer ID.");
+  if(state.data.customers.some(c=>c.customer_id.toLowerCase()===id.toLowerCase()))return say("Customer "+id+" already exists.");
+  state.data.customers.push({customer_id:id,city:$("newCity").value,priority:Number($("newPriority").value)});
+  $("add").reset();say("Added "+id+". Now add an order for it below.");
+  save();refresh();
+};
+$("customers").onchange=e=>{
+  const s=e.target,c=state.data.customers[s.dataset.c];
+  c[s.dataset.field]=s.dataset.field==="priority"?Number(s.value):s.value;
+  save();refresh();
+};
+$("customers").onclick=e=>{
+  const b=e.target.closest("button");if(!b)return;
+  const [c]=state.data.customers.splice(b.dataset.c,1);
+  $("addMsg").textContent="Removed "+c.customer_id+".";save();refresh();
+};
+$("addOrder").onsubmit=e=>{
+  e.preventDefault();
+  const say=t=>$("orderMsg").textContent=t;
+  if(!state.data)return;
+  const order={po_number:$("orderPo").value.trim(),customer_id:$("orderCustomer").value,part:$("orderPart").value,
+    quantity:Number($("orderQty").value),due_date:$("orderDue").value};
+  if(!order.po_number)return say("Enter a PO number.");
+  if(state.data.orders.some(o=>sameOrder(o,order)))return say(order.po_number+" already has "+order.part+" for "+order.customer_id+".");
+  state.data.orders.push(order);
+  $("addOrder").reset();say("Added "+order.po_number+".");
+  save();refresh();
+};
+function fillSelects(){
+  const fill=(id,prompt,values)=>{const el=$(id),current=el.value;
+    el.innerHTML="<option value=''>"+prompt+"</option>"+values.map(v=>option(v,v,current)).join("")};
+  fill("orderCustomer","Select customer",state.data.customers.map(c=>c.customer_id));
+  fill("orderPart","Select part",state.data.parts.map(p=>p.part));
+}
+function drawCustomers(){
+  const active=document.activeElement,keep=active&&active.dataset.field&&[active.dataset.c,active.dataset.field];
+  const busy=new Set(state.data.orders.map(o=>o.customer_id));
+  $("customers").innerHTML=table(["Customer","City","Priority",""],state.data.customers.map((c,i)=>
+    "<tr><td>"+esc(c.customer_id)+"</td><td><select data-c='"+i+"' data-field='city' aria-label='City of "+esc(c.customer_id)+"'>"+cityOptions(c.city)+
+    "</select></td><td><select data-c='"+i+"' data-field='priority' aria-label='Priority of "+esc(c.customer_id)+"'>"+priorityOptions(c.priority)+
+    "</select></td><td><button class='alt' data-c='"+i+"'"+(busy.has(c.customer_id)?" disabled title='Has orders'":"")+">Remove</button></td></tr>"),"No customers yet. Add one above.");
+  if(keep){const el=$("customers").querySelector("[data-c='"+keep[0]+"'][data-field='"+keep[1]+"']");if(el)el.focus()}
+}
+const table=(heads,rows,empty="Nothing to show.")=>"<tr>"+heads.map(h=>"<th>"+h+"</th>").join("")+"</tr>"+
+  (rows.join("")||"<tr><td class='muted' colspan='"+heads.length+"'>"+empty+"</td></tr>");
+function render(){
+  const {orders,stock}=result;
+  $("orders").innerHTML=table(["PO / Customer","Part","Qty","Due","Status","Allocation and reasons",""],orders.map((o,i)=>{
+    const held=o.reserved.map(r=>"Reserved "+r.quantity+" from "+esc(r.warehouse)+(r.mode?" by "+esc(r.mode):""));
+    const next=o.lines.map(l=>"Ship "+l.quantity+" from "+esc(l.warehouse)+" by "+esc(l.mode)+": Rs "+l.cost.toLocaleString("en-IN")+", "+l.delivery_days+" day(s)");
+    const label=o.status==="reserved"?"Reserved":o.status==="short"?"Short by "+o.shortfall:"Ready";
+    return "<tr><td><b>"+esc(o.po_number)+"</b><br>"+esc(o.customer_id)+" ("+priorityName(o.priority)+")</td><td>"+esc(o.part)+
+      "</td><td>"+o.quantity+"</td><td>"+esc(o.due_date)+"</td><td class='"+o.status+"'>"+label+"</td><td>"+held.concat(next).join("<br>")+
+      "<ul class='why'>"+o.reasons.map(r=>"<li>"+esc(r)+"</li>").join("")+"</ul></td><td>"+
+      (o.lines.length?"<button data-act='reserve' data-i='"+i+"'>Approve</button> ":"")+
+      "<button class='alt' data-act='remove' data-i='"+i+"'>Remove</button></td></tr>";
+  }),"No orders yet. Add one above.");
+  const focused=document.activeElement&&document.activeElement.dataset.stock;
+  $("stock").innerHTML=table(["Warehouse","Part","Reserved","Available","Reorder point","Status"],stock.map((s,i)=>
+    "<tr><td>"+esc(s.warehouse)+"</td><td>"+esc(s.part)+"</td><td>"+s.reserved+"</td><td><input type='number' min='0' step='1' data-stock='"+i+"' value='"+s.available+
+    "' aria-label='Available "+esc(s.part)+" at "+esc(s.warehouse)+"'></td><td>"+s.reorder_point+"</td><td class='"+(s.reorder?"low'>Reorder now":"ok'>OK")+"</td></tr>"));
+  if(focused){const el=$("stock").querySelector("[data-stock='"+focused+"']");if(el)el.focus()}
+  fillSelects();
+  drawCustomers();
+  drawMap();
+}
+function drawMap(){
+  const at=c=>CITY[CITY_NAMES.find(n=>n.toLowerCase()===c.trim().toLowerCase())];
+  const xy=([lat,lon])=>[(lon-68)*20+20,(31.5-lat)*21+20];
+  const cust=Object.fromEntries(state.data.customers.map(c=>[c.customer_id,c.city]));
+  let lines="",marks="",labels=[],missing=new Set();
+  result.orders.forEach(o=>o.lines.concat(o.reserved).forEach(l=>{
+    const a=at(l.warehouse),b=at(cust[o.customer_id]);
+    if(a&&b){const p=xy(a),q=xy(b);lines+="<line x1='"+p[0]+"' y1='"+p[1]+"' x2='"+q[0]+"' y2='"+q[1]+"' stroke='#93a4bd' stroke-width='1.5'/>"}
+  }));
+  const add=(city,text,warehouse)=>{const c=at(city);if(!c){missing.add(city);return}
+    const [x,y]=xy(c);let near=labels.find(l=>Math.hypot(l.x-x,l.y-y)<14);if(!near)labels.push(near={x,y,t:[]});near.t.push(text);
+    marks+=warehouse?"<rect x='"+(x-6)+"' y='"+(y-6)+"' width='12' height='12' fill='#1d4ed8'/>":"<circle cx='"+x+"' cy='"+y+"' r='4' fill='#d97706'/>"};
+  state.data.warehouses.forEach(w=>add(w.city,w.city,true));
+  state.data.customers.forEach(c=>add(c.city,c.customer_id,false));
+  const text=labels.map(l=>"<text x='"+(l.x+9)+"' y='"+(l.y+4)+"' font-size='12'>"+esc([...new Set(l.t)].join(", "))+"</text>").join("");
+  $("map").innerHTML="<svg viewBox='0 0 520 520' role='img' aria-label='Warehouse and customer positions'>"+lines+marks+text+"</svg>"+
+    (missing.size?"<div class='muted'>Not plotted (no coordinates): "+esc([...missing].join(", "))+"</div>":"");
+}
+(async()=>{
+  try{
+    CITY=await api("/api/cities");CITY_NAMES=Object.keys(CITY).sort();
+    $("newCity").innerHTML="<option value=''>Select city</option>"+cityOptions("");
+    if(state.data)refresh();else replaceData(await api("/api/start"));
+  }catch(e){$("msg").textContent=e.message}
+})();
+</script>
+</body>
+</html>
